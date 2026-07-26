@@ -171,6 +171,66 @@ def repo_sync() -> None:
     console.print(f"[green]OK[/green] — at {commit.short_sha} “{commit.subject}”")
 
 
+@app.command()
+def render(
+    bundle: str = typer.Option(None, "--bundle", "-b", help="Only this bundle."),
+    host: str = typer.Option(None, "--host", "-h", help="Only this host."),
+    repo: Path = typer.Option(None, "--repo", help="Repo directory."),
+) -> None:
+    """Render bundles and print the redacted output.
+
+    Only ever prints the redacted render — secret values are never written to a
+    terminal, a pipe, or a shell history file.
+    """
+    from configbot.render.engine import Renderer, RenderError
+    from configbot.render.secrets import SecretError, build_provider
+    from configbot.repo import LoadError, load_inventory
+
+    settings = get_settings()
+    root = repo or settings.checkout_dir
+
+    try:
+        inventory = load_inventory(root)
+    except LoadError as exc:
+        err_console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(1) from None
+
+    provider = build_provider(
+        settings.secret_backend,
+        access_token=(
+            settings.bws_access_token.get_secret_value() if settings.bws_access_token else None
+        ),
+        organization_id=settings.bws_organization_id,
+        state_file=str(settings.bws_state_file) if settings.bws_state_file else None,
+        cache_ttl=settings.secret_cache_ttl,
+    )
+    renderer = Renderer(root, inventory, provider)
+
+    targets = [
+        t
+        for t in inventory.targets()
+        if (bundle is None or t.bundle.name == bundle) and (host is None or t.host.id == host)
+    ]
+    if not targets:
+        err_console.print("[yellow]no targets matched[/yellow]")
+        raise typer.Exit(1)
+
+    async def _run() -> None:
+        for target in targets:
+            rendered = await renderer.render_bundle(target)
+            for file in rendered.files:
+                marker = " [yellow](contains secrets)[/yellow]" if file.has_secrets else ""
+                console.rule(f"[cyan]{target.host.id}[/cyan] {file.dest}{marker}")
+                console.print(file.redacted, highlight=False, markup=False, end="")
+        await provider.close()
+
+    try:
+        asyncio.run(_run())
+    except (RenderError, SecretError) as exc:
+        err_console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(1) from None
+
+
 @db_app.command("init")
 def db_init() -> None:
     """Create the database schema from the current models."""

@@ -57,6 +57,8 @@ class Settings(BaseSettings):
     # --- secrets ------------------------------------------------------------
     secret_backend: SecretBackend = "env"  # noqa: S105 — a backend name, not a credential
     bws_access_token: SecretStr | None = None
+    bws_organization_id: str | None = None
+    """Required by the Secrets Manager API to list projects and secrets."""
     bws_state_file: Path | None = None
     secret_cache_ttl: int = Field(default=300, ge=0)
 
