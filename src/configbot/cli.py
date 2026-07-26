@@ -91,6 +91,11 @@ def doctor() -> None:
     if settings.secret_backend == "bitwarden":  # noqa: S105 — a backend name, not a credential
         if settings.bws_access_token is None:
             problems.append("secret_backend is 'bitwarden' but bws_access_token is unset")
+        if settings.bws_organization_id is None:
+            problems.append(
+                "secret_backend is 'bitwarden' but bws_organization_id is unset "
+                "(required to list projects and secrets)"
+            )
         try:
             import bitwarden_sdk  # noqa: F401
         except ImportError:
