@@ -1,0 +1,22 @@
+# Managed by configbot — edits made directly on this host will be reverted.
+services:
+  jellyfin:
+    image: jellyfin/jellyfin:10.10.3
+    container_name: jellyfin
+    restart: {{ vars.restart_policy }}
+    environment:
+      - PUID={{ vars.puid }}
+      - PGID={{ vars.pgid }}
+      - TZ={{ vars.timezone }}
+    ports:
+      - "{{ vars.http_port }}:8096"
+    volumes:
+      - ./config:/config
+      - ./cache:/cache
+      - {{ vars.media_path }}:/media:ro
+    networks:
+      - {{ vars.docker_network }}
+
+networks:
+  {{ vars.docker_network }}:
+    external: true

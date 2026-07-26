@@ -1,0 +1,22 @@
+name: jellyfin
+host: dockerhost1
+
+vars:
+  media_path: /mnt/media
+  http_port: 8096
+
+files:
+  - src: docker-compose.yml.j2
+    dest: /opt/stacks/jellyfin/docker-compose.yml
+    mode: "0644"
+
+  - src: env.j2
+    dest: /opt/stacks/jellyfin/.env
+    mode: "0600"
+    contains_secrets: true
+
+actions:
+  - name: bring up the stack
+    run: docker compose -f /opt/stacks/jellyfin/docker-compose.yml up -d --remove-orphans
+    when_changed: ["*"]
+    timeout: 300

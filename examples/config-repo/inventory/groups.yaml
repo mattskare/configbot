@@ -1,0 +1,11 @@
+# Vars shared by every host carrying the matching tag.
+# Merge order is group -> host -> bundle, so a host can always override a group.
+groups:
+  - name: prod
+    vars:
+      log_level: warn
+      restart_policy: unless-stopped
+
+  - name: docker
+    vars:
+      docker_network: proxy

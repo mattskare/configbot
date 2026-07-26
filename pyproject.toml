@@ -60,13 +60,16 @@ target-version = "py312"
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF", "ASYNC", "S"]
 ignore = [
-    "S101",   # assert is fine in tests
-    "S603",   # subprocess calls are audited by hand in repo/git.py
-    "E501",   # line length is ruff-format's job
+    "S101",     # assert is fine in tests
+    "S603",     # subprocess calls are audited by hand in repo/git.py
+    "E501",     # line length is ruff-format's job
+    "ASYNC109", # private helpers take a timeout and kill the child themselves
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S105", "S106", "S108"]
+# Typer's entire API is function calls in argument defaults.
+"src/configbot/cli.py" = ["B008"]
+"tests/*" = ["S105", "S106", "S108", "S607"]
 
 [tool.mypy]
 python_version = "3.12"

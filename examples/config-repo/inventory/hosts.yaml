@@ -1,0 +1,36 @@
+# Every host configbot manages. `allowed_paths` is the safety boundary: a bundle
+# whose dest falls outside it is rejected at plan time, before anything connects.
+hosts:
+  - id: dockerhost1
+    kind: linux
+    address: 10.0.0.20
+    user: root
+    ssh_key_secret: bws://ssh-keys/dockerhost1
+    allowed_paths:
+      - /opt/stacks
+    tags: [docker, prod]
+    vars:
+      timezone: America/Chicago
+      puid: 1000
+      pgid: 1000
+
+  - id: linuxbox1
+    kind: linux
+    address: 10.0.0.21
+    user: root
+    ssh_key: /etc/configbot/id_ed25519
+    allowed_paths:
+      - /etc/telegraf
+      - /opt/stacks
+    tags: [docker, prod]
+    vars:
+      timezone: America/Chicago
+
+  - id: pve1
+    kind: proxmox
+    address: 10.0.0.10
+    node: pve1
+    api_token_secret: bws://proxmox/pve1-token
+    allowed_paths:
+      - /etc/pve/local
+    tags: [hypervisor]

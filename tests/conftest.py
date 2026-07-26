@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import os
-from collections.abc import AsyncIterator, Iterator
+import textwrap
+from collections.abc import AsyncIterator, Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -31,6 +32,40 @@ def _isolated_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Itera
     yield settings
     get_settings.cache_clear()
     reset_database()
+
+
+EXAMPLE_REPO = Path(__file__).resolve().parents[1] / "examples" / "config-repo"
+
+
+@pytest.fixture
+def example_repo() -> Path:
+    """The shipped example repo — the canonical 'valid input' for the suite."""
+    assert EXAMPLE_REPO.is_dir(), "examples/config-repo is missing"
+    return EXAMPLE_REPO
+
+
+@pytest.fixture
+def make_repo(tmp_path: Path) -> Callable[[dict[str, str]], Path]:
+    """Build a config repo from a {relative_path: content} mapping."""
+
+    def _make(files: dict[str, str]) -> Path:
+        root = tmp_path / "repo"
+        for rel, content in files.items():
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(textwrap.dedent(content).lstrip("\n"), encoding="utf-8")
+        return root
+
+    return _make
+
+
+MINIMAL_HOSTS = """
+hosts:
+  - id: h1
+    address: 10.0.0.1
+    allowed_paths: [/opt/stacks]
+    tags: [prod]
+"""
 
 
 @pytest.fixture

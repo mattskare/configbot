@@ -25,6 +25,8 @@ app = typer.Typer(
 )
 db_app = typer.Typer(name="db", help="Database maintenance.", no_args_is_help=True)
 app.add_typer(db_app)
+repo_app = typer.Typer(name="repo", help="Config repo operations.", no_args_is_help=True)
+app.add_typer(repo_app)
 
 console = Console()
 err_console = Console(stderr=True)
@@ -101,6 +103,72 @@ def doctor() -> None:
         raise typer.Exit(1)
 
     console.print("\n[green]OK[/green] — no problems found.")
+
+
+@repo_app.command("validate")
+def repo_validate(
+    path: Path = typer.Argument(None, help="Repo directory. Defaults to the configured checkout."),
+) -> None:
+    """Parse and validate a config repo, printing what it resolves to."""
+    from configbot.repo import LoadError, load_inventory
+
+    settings = get_settings()
+    root = path or settings.checkout_dir
+
+    try:
+        inventory = load_inventory(root)
+    except LoadError as exc:
+        err_console.print(f"[bold red]{len(exc.problems)} problem(s)[/bold red] in {root}:")
+        for problem in exc.problems:
+            err_console.print(f"  [red]![/red] {problem}")
+        raise typer.Exit(1) from None
+
+    targets = inventory.targets()
+
+    table = Table(title=f"{root}", show_lines=False)
+    table.add_column("host", style="cyan")
+    table.add_column("bundle", style="magenta")
+    table.add_column("files", justify="right")
+    table.add_column("actions", justify="right")
+    for target in targets:
+        table.add_row(
+            target.host.id,
+            target.bundle.name,
+            str(len(target.bundle.files)),
+            str(len(target.bundle.actions)),
+        )
+    console.print(table)
+    console.print(
+        f"[green]OK[/green] — {len(inventory.hosts)} host(s), "
+        f"{len(inventory.bundles)} bundle(s), {len(targets)} target(s)."
+    )
+
+
+@repo_app.command("sync")
+def repo_sync() -> None:
+    """Clone or fast-forward the checkout to the configured branch."""
+    from configbot.repo.git import GitError, GitRepo
+
+    settings = get_settings()
+    if not settings.repo_url:
+        err_console.print("[red]repo_url is not configured[/red]")
+        raise typer.Exit(1)
+
+    settings.ensure_dirs()
+    repo = GitRepo(
+        settings.checkout_dir,
+        url=settings.repo_url,
+        branch=settings.repo_branch,
+        ssh_key=settings.repo_ssh_key,
+    )
+
+    try:
+        commit = asyncio.run(repo.sync())
+    except GitError as exc:
+        err_console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(1) from None
+
+    console.print(f"[green]OK[/green] — at {commit.short_sha} “{commit.subject}”")
 
 
 @db_app.command("init")

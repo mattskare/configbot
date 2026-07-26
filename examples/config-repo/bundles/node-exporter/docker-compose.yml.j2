@@ -1,0 +1,15 @@
+# Managed by configbot — edits made directly on this host will be reverted.
+# `host` is the HostSpec being rendered for, so one template covers every target.
+services:
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    container_name: node-exporter
+    restart: {{ vars.restart_policy }}
+    hostname: {{ host.id }}
+    command:
+      - "--path.rootfs=/host"
+      - "--log.level={{ vars.log_level }}"
+    network_mode: host
+    pid: host
+    volumes:
+      - /:/host:ro,rslave

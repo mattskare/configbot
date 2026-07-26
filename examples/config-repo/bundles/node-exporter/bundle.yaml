@@ -1,0 +1,14 @@
+# Targeting by tag instead of by name: this lands on every enabled host carrying
+# the `docker` tag, so adding a host to the tag is all it takes to enrol it.
+name: node-exporter
+tags: [docker]
+
+files:
+  - src: docker-compose.yml.j2
+    dest: /opt/stacks/node-exporter/docker-compose.yml
+    mode: "0644"
+
+actions:
+  - name: bring up the exporter
+    run: docker compose -f /opt/stacks/node-exporter/docker-compose.yml up -d
+    when_changed: ["*"]
