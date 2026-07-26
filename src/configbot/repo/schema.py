@@ -45,6 +45,11 @@ def _normalise_dest(value: str) -> str:
         raise ValueError(f"dest must be an absolute path, got {value!r}")
     if "\\" in value:
         raise ValueError(f"dest must use forward slashes, got {value!r}")
+    # The remote stat helper returns tab-delimited, newline-separated records, so
+    # a control character in a path would corrupt the parse. No real config path
+    # has one.
+    if any(ch in value for ch in "\t\n\r\x00"):
+        raise ValueError(f"dest must not contain control characters, got {value!r}")
 
     # Inspect the raw segments, not PurePosixPath.parts: PurePosixPath silently
     # collapses '.' away, so a check against .parts would never see it.

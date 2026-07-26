@@ -1,8 +1,8 @@
 """initial schema
 
-Revision ID: bf739d83c672
+Revision ID: 8e0d4f82ebe7
 Revises:
-Create Date: 2026-07-26 11:32:13.221623
+Create Date: 2026-07-26 12:03:23.387823
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "bf739d83c672"
+revision: str = "8e0d4f82ebe7"
 down_revision: str | None = None
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
@@ -42,12 +42,41 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("host_id"),
     )
     op.create_table(
+        "managed_file",
+        sa.Column("id", sa.Integer(), nullable=False),
+        sa.Column("host_id", sa.String(length=128), nullable=False),
+        sa.Column("bundle", sa.String(length=128), nullable=False),
+        sa.Column("dest", sa.Text(), nullable=False),
+        sa.Column("sha256", sa.String(length=64), nullable=False),
+        sa.Column("applied_at", sa.DateTime(timezone=True), nullable=False),
+        sa.PrimaryKeyConstraint("id"),
+        sa.UniqueConstraint("host_id", "bundle", "dest", name="uq_managed_file_identity"),
+    )
+    with op.batch_alter_table("managed_file", schema=None) as batch_op:
+        batch_op.create_index(batch_op.f("ix_managed_file_bundle"), ["bundle"], unique=False)
+        batch_op.create_index(batch_op.f("ix_managed_file_host_id"), ["host_id"], unique=False)
+
+    op.create_table(
         "plan",
         sa.Column("id", sa.Integer(), nullable=False),
         sa.Column("commit_sha", sa.String(length=40), nullable=False),
         sa.Column("commit_subject", sa.Text(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
-        sa.Column("status", sa.String(length=16), nullable=False),
+        sa.Column(
+            "status",
+            sa.Enum(
+                "pending",
+                "applying",
+                "applied",
+                "failed",
+                "superseded",
+                "error",
+                name="planstatus",
+                native_enum=False,
+                length=16,
+            ),
+            nullable=False,
+        ),
         sa.Column("error", sa.Text(), nullable=True),
         sa.Column("creates", sa.Integer(), nullable=False),
         sa.Column("updates", sa.Integer(), nullable=False),
@@ -102,7 +131,20 @@ def upgrade() -> None:
         sa.Column("bundle", sa.String(length=128), nullable=False),
         sa.Column("source", sa.Text(), nullable=False),
         sa.Column("dest", sa.Text(), nullable=False),
-        sa.Column("change", sa.String(length=16), nullable=False),
+        sa.Column(
+            "change",
+            sa.Enum(
+                "create",
+                "update",
+                "nochange",
+                "orphan",
+                "delete",
+                name="changekind",
+                native_enum=False,
+                length=16,
+            ),
+            nullable=False,
+        ),
         sa.Column("mode", sa.String(length=8), nullable=False),
         sa.Column("owner", sa.String(length=64), nullable=True),
         sa.Column("group", sa.String(length=64), nullable=True),
@@ -126,7 +168,11 @@ def upgrade() -> None:
         sa.Column("plan_id", sa.Integer(), nullable=False),
         sa.Column("started_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("finished_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("status", sa.String(length=16), nullable=False),
+        sa.Column(
+            "status",
+            sa.Enum("running", "success", "failed", name="runstatus", native_enum=False, length=16),
+            nullable=False,
+        ),
         sa.Column("triggered_by", sa.String(length=64), nullable=False),
         sa.Column("files_written", sa.Integer(), nullable=False),
         sa.Column("actions_run", sa.Integer(), nullable=False),
@@ -142,7 +188,13 @@ def upgrade() -> None:
         sa.Column("id", sa.Integer(), nullable=False),
         sa.Column("run_id", sa.Integer(), nullable=False),
         sa.Column("ts", sa.DateTime(timezone=True), nullable=False),
-        sa.Column("level", sa.String(length=16), nullable=False),
+        sa.Column(
+            "level",
+            sa.Enum(
+                "debug", "info", "warning", "error", name="loglevel", native_enum=False, length=16
+            ),
+            nullable=False,
+        ),
         sa.Column("host_id", sa.String(length=128), nullable=True),
         sa.Column("message", sa.Text(), nullable=False),
         sa.ForeignKeyConstraint(["run_id"], ["run.id"], ondelete="CASCADE"),
@@ -183,6 +235,11 @@ def downgrade() -> None:
         batch_op.drop_index(batch_op.f("ix_plan_commit_sha"))
 
     op.drop_table("plan")
+    with op.batch_alter_table("managed_file", schema=None) as batch_op:
+        batch_op.drop_index(batch_op.f("ix_managed_file_host_id"))
+        batch_op.drop_index(batch_op.f("ix_managed_file_bundle"))
+
+    op.drop_table("managed_file")
     op.drop_table("host_state")
     op.drop_table("api_token")
     # ### end Alembic commands ###

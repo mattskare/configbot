@@ -77,9 +77,15 @@ class Settings(BaseSettings):
     connect_timeout: int = Field(default=20, ge=1)
     action_timeout: int = Field(default=300, ge=1)
 
+    known_hosts_file: Path | None = None
+    """Defaults to data_dir/known_hosts."""
+    strict_host_keys: bool = False
+    """When false, an unknown host key is pinned on first use. When true, an
+    unknown key is a hard failure — set this once every host is enrolled."""
+
     log_level: str = "INFO"
 
-    @field_validator("data_dir", "repo_ssh_key", "bws_state_file")
+    @field_validator("data_dir", "repo_ssh_key", "bws_state_file", "known_hosts_file")
     @classmethod
     def _expand(cls, v: Path | None) -> Path | None:
         return v.expanduser() if v is not None else None

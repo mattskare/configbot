@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import typer
 from rich.console import Console
@@ -16,6 +17,9 @@ from rich.table import Table
 
 from configbot import __version__
 from configbot.config import get_settings
+
+if TYPE_CHECKING:
+    from configbot.engine.planner import PlanResult
 
 app = typer.Typer(
     name="configbot",
@@ -227,6 +231,143 @@ def render(
     try:
         asyncio.run(_run())
     except (RenderError, SecretError) as exc:
+        err_console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(1) from None
+
+
+def _change_style(change: str) -> str:
+    return {
+        "create": "[green]+ create[/green]",
+        "update": "[yellow]~ update[/yellow]",
+        "nochange": "[dim]  ok[/dim]",
+        "orphan": "[magenta]? orphan[/magenta]",
+        "delete": "[red]- delete[/red]",
+    }.get(change, change)
+
+
+def _print_plan(result: PlanResult, *, show_diffs: bool) -> None:
+    for host in result.hosts:
+        if host.error:
+            err_console.print(f"[red]{host.host_id}: {host.error}[/red]")
+            continue
+
+        table = Table(title=host.host_id, show_lines=False, title_justify="left")
+        table.add_column("", width=9)
+        table.add_column("bundle", style="magenta")
+        table.add_column("path")
+        table.add_column("notes", style="dim")
+
+        for file in host.files:
+            table.add_row(
+                _change_style(file.change.value),
+                file.bundle,
+                file.dest,
+                ", ".join(file.notes),
+            )
+        for orphan in host.orphans:
+            table.add_row(
+                _change_style("delete" if orphan.will_delete else "orphan"),
+                orphan.bundle,
+                orphan.dest,
+                "will be deleted" if orphan.will_delete else "left in place (prune is off)",
+            )
+        console.print(table)
+
+        for action in host.actions:
+            mark = "[green]will run[/green]" if action.will_run else "[dim]skipped[/dim]"
+            console.print(f"  action {action.name!r} ({action.bundle}): {mark}")
+
+        if show_diffs:
+            for file in host.files:
+                if file.diff:
+                    console.rule(f"[cyan]{file.dest}")
+                    console.print(file.diff, highlight=False, markup=False, end="")
+
+    pending = sum(1 for f in result.files if f.changed)
+    deletions = sum(1 for o in result.orphans if o.will_delete)
+    console.print(f"\n[bold]{pending} change(s), {deletions} deletion(s) pending[/bold]")
+    for error in result.errors:
+        err_console.print(f"[red]{error}[/red]")
+
+
+@app.command()
+def plan(
+    repo: Path = typer.Option(None, "--repo", help="Repo directory. Defaults to the checkout."),
+    diff: bool = typer.Option(False, "--diff", "-d", help="Show the full diff for each change."),
+    save: bool = typer.Option(True, "--save/--no-save", help="Persist the plan for `apply`."),
+) -> None:
+    """Show what would change on each host. Touches nothing."""
+    from configbot.service import ConfigbotService, ServiceError
+
+    async def _run() -> int:
+        service = ConfigbotService()
+        try:
+            result = await service.compute_plan(repo)
+            _print_plan(result, show_diffs=diff)
+            if save:
+                plan_id = await service.store_plan(result)
+                console.print(f"saved as plan [cyan]#{plan_id}[/cyan]")
+                if result.has_changes and result.ok:
+                    console.print(f"apply with: [bold]configbot apply {plan_id}[/bold]")
+            return 0 if result.ok else 1
+        finally:
+            await service.close()
+
+    try:
+        raise typer.Exit(asyncio.run(_run()))
+    except ServiceError as exc:
+        err_console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(1) from None
+
+
+@app.command()
+def apply(
+    plan_id: int | None = typer.Argument(None, help="Plan to apply. Defaults to the pending one."),
+    repo: Path = typer.Option(None, "--repo", help="Repo directory. Defaults to the checkout."),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Skip the confirmation prompt."),
+) -> None:
+    """Apply a saved plan.
+
+    The plan is re-rendered and re-verified first; if anything changed since it
+    was made, the apply is refused rather than silently applying something else.
+    """
+    from configbot.service import ConfigbotService, ServiceError
+
+    async def _run() -> int:
+        service = ConfigbotService()
+        try:
+            target = plan_id
+            if target is None:
+                pending = await service.pending_plan()
+                if pending is None:
+                    err_console.print(
+                        "[yellow]no pending plan; run `configbot plan` first[/yellow]"
+                    )
+                    return 1
+                target = pending.id
+                console.print(
+                    f"applying pending plan [cyan]#{target}[/cyan] "
+                    f"({pending.creates} create, {pending.updates} update)"
+                )
+
+            if not yes and not typer.confirm("Apply this plan to live hosts?"):
+                console.print("aborted")
+                return 1
+
+            run_id, outcome = await service.apply_plan(target, triggered_by="cli", root=repo)
+            console.print(
+                f"run [cyan]#{run_id}[/cyan]: {outcome.files_written} file(s) written, "
+                f"{outcome.files_deleted} deleted, {outcome.actions_run} action(s) run"
+            )
+            for failure in outcome.failures:
+                err_console.print(f"  [red]![/red] {failure}")
+            return 0 if outcome.ok else 1
+        finally:
+            await service.close()
+
+    try:
+        raise typer.Exit(asyncio.run(_run()))
+    except ServiceError as exc:
         err_console.print(f"[red]{exc}[/red]")
         raise typer.Exit(1) from None
 

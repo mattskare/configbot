@@ -66,6 +66,10 @@ ignore = [
     "ASYNC109", # private helpers take a timeout and kill the child themselves
 ]
 
+[tool.ruff.lint.isort]
+# Test-local helper modules, imported by bare name since tests/ is on sys.path.
+known-local-folder = ["fakes", "sshd"]
+
 [tool.ruff.lint.per-file-ignores]
 # Typer's entire API is function calls in argument defaults.
 "src/configbot/cli.py" = ["B008"]

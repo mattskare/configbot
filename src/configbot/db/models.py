@@ -21,11 +21,29 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
+from sqlalchemy import Enum as SAEnum
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
 def utcnow() -> datetime:
     return datetime.now(UTC)
+
+
+def enum_column(enum_type: type[enum.Enum], length: int = 16) -> SAEnum:
+    """Store an enum as its *value* in a VARCHAR.
+
+    Without this, a column typed ``Mapped[SomeEnum]`` over a plain String hands
+    back a bare ``str`` on read, so ``.value`` raises even though the annotation
+    promises an enum. ``values_callable`` also keeps the stored text equal to the
+    enum's value rather than SQLAlchemy's default of its NAME.
+    """
+    return SAEnum(
+        enum_type,
+        native_enum=False,
+        length=length,
+        values_callable=lambda e: [str(m.value) for m in e],
+        validate_strings=True,
+    )
 
 
 class Base(DeclarativeBase):
@@ -95,7 +113,7 @@ class Plan(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, index=True
     )
-    status: Mapped[PlanStatus] = mapped_column(String(16), default=PlanStatus.PENDING)
+    status: Mapped[PlanStatus] = mapped_column(enum_column(PlanStatus), default=PlanStatus.PENDING)
     error: Mapped[str | None] = mapped_column(Text)
 
     creates: Mapped[int] = mapped_column(Integer, default=0)
@@ -126,7 +144,7 @@ class PlanItem(Base):
 
     source: Mapped[str] = mapped_column(Text)
     dest: Mapped[str] = mapped_column(Text)
-    change: Mapped[ChangeKind] = mapped_column(String(16))
+    change: Mapped[ChangeKind] = mapped_column(enum_column(ChangeKind))
 
     mode: Mapped[str] = mapped_column(String(8), default="0644")
     owner: Mapped[str | None] = mapped_column(String(64))
@@ -170,7 +188,7 @@ class Run(Base):
         DateTime(timezone=True), default=utcnow, index=True
     )
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    status: Mapped[RunStatus] = mapped_column(String(16), default=RunStatus.RUNNING)
+    status: Mapped[RunStatus] = mapped_column(enum_column(RunStatus), default=RunStatus.RUNNING)
     triggered_by: Mapped[str] = mapped_column(String(64), default="unknown")
     files_written: Mapped[int] = mapped_column(Integer, default=0)
     actions_run: Mapped[int] = mapped_column(Integer, default=0)
@@ -187,11 +205,33 @@ class RunLog(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     run_id: Mapped[int] = mapped_column(ForeignKey("run.id", ondelete="CASCADE"), index=True)
     ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    level: Mapped[LogLevel] = mapped_column(String(16), default=LogLevel.INFO)
+    level: Mapped[LogLevel] = mapped_column(enum_column(LogLevel), default=LogLevel.INFO)
     host_id: Mapped[str | None] = mapped_column(String(128))
     message: Mapped[str] = mapped_column(Text)
 
     run: Mapped[Run] = relationship(back_populates="logs")
+
+
+class ManagedFile(Base):
+    """A file configbot has actually written to a host.
+
+    This is what makes orphan detection possible: when a file leaves the repo,
+    comparing the repo's dest list against these rows is the only way to know
+    that configbot — and not something else — put it there.
+    """
+
+    __tablename__ = "managed_file"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    host_id: Mapped[str] = mapped_column(String(128), index=True)
+    bundle: Mapped[str] = mapped_column(String(128), index=True)
+    dest: Mapped[str] = mapped_column(Text)
+    sha256: Mapped[str] = mapped_column(String(64))
+    applied_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    __table_args__ = (
+        UniqueConstraint("host_id", "bundle", "dest", name="uq_managed_file_identity"),
+    )
 
 
 class HostState(Base):
