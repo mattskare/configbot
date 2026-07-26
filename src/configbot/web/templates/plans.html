@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Plans — configbot{% endblock %}
+
+{% block content %}
+<h1>Plans</h1>
+
+<div class="card">
+  <form method="post" action="/actions/plan" class="inline">
+    <button type="submit" class="primary">Plan now</button>
+  </form>
+  <span class="muted small">Reads every host; changes nothing.</span>
+</div>
+
+<div class="card scroll-x">
+  <table>
+    <thead>
+      <tr><th>plan</th><th>created</th><th>commit</th><th>status</th><th>changes</th></tr>
+    </thead>
+    <tbody>
+      {% for plan in plans %}
+      <tr>
+        <td><a href="/plans/{{ plan.id }}">#{{ plan.id }}</a></td>
+        <td class="small muted">{{ plan.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+        <td class="mono small" title="{{ plan.commit_subject }}">{{ plan.commit_sha[:8] }}</td>
+        <td><span class="badge {{ plan.status }}">{{ plan.status }}</span></td>
+        <td class="small">
+          <span class="badge create">{{ plan.creates }}</span>
+          <span class="badge update">{{ plan.updates }}</span>
+          {% if plan.orphans %}<span class="badge orphan">{{ plan.orphans }}</span>{% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5" class="muted">No plans yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

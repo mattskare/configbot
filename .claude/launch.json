@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "configbot-demo",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": ["run", "configbot", "serve"],
+      "port": 8099
+    }
+  ]
+}

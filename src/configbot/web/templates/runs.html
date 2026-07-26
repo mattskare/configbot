@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Runs — configbot{% endblock %}
+
+{% block content %}
+<h1>Runs</h1>
+
+<div class="card scroll-x">
+  <table>
+    <thead>
+      <tr><th>run</th><th>plan</th><th>started</th><th>status</th><th>files</th><th>actions</th><th>by</th></tr>
+    </thead>
+    <tbody>
+      {% for run in runs %}
+      <tr>
+        <td><a href="/runs/{{ run.id }}">#{{ run.id }}</a></td>
+        <td><a href="/plans/{{ run.plan_id }}">#{{ run.plan_id }}</a></td>
+        <td class="small muted">{{ run.started_at.strftime('%Y-%m-%d %H:%M') }}</td>
+        <td><span class="badge {{ run.status }}">{{ run.status }}</span></td>
+        <td>{{ run.files_written }}</td>
+        <td>{{ run.actions_run }}</td>
+        <td class="small muted">{{ run.triggered_by }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7" class="muted">Nothing has been applied yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

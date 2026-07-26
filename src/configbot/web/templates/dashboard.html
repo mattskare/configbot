@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — configbot{% endblock %}
+
+{% block content %}
+<h1>Dashboard</h1>
+
+<div class="grid">
+  <div class="card stat">
+    <div class="value">{{ hosts|length }}</div>
+    <div class="label">hosts{% if unreachable %} · <span style="color:var(--danger)">{{ unreachable }} unreachable</span>{% endif %}</div>
+  </div>
+  <div class="card stat">
+    <div class="value">{{ bundle_count }}</div>
+    <div class="label">bundles</div>
+  </div>
+  <div class="card stat">
+    <div class="value">{{ (pending.creates + pending.updates) if pending else 0 }}</div>
+    <div class="label">pending changes</div>
+  </div>
+  <div class="card stat">
+    <div class="value">{{ drift }}</div>
+    <div class="label">files drifted from repo</div>
+  </div>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Repository</h2>
+  {% if commit %}
+    <p class="small">
+      <code>{{ commit.sha[:8] }}</code> {{ commit.subject }}<br>
+      <span class="muted">{{ commit.author }} · {{ commit.committed_at.strftime('%Y-%m-%d %H:%M UTC') }}</span>
+    </p>
+  {% else %}
+    <p class="muted small">No checkout yet. Set <code>repo_url</code> and sync.</p>
+  {% endif %}
+  <form method="post" action="/actions/sync" class="inline">
+    <button type="submit">Sync &amp; re-plan</button>
+  </form>
+</div>
+
+{% if pending %}
+  <div class="card">
+    <h2 style="margin-top:0">Pending plan #{{ pending.id }}</h2>
+    <p class="small">
+      <span class="badge create">{{ pending.creates }} create</span>
+      <span class="badge update">{{ pending.updates }} update</span>
+      <span class="badge nochange">{{ pending.unchanged }} unchanged</span>
+      {% if pending.orphans %}<span class="badge orphan">{{ pending.orphans }} orphan</span>{% endif %}
+    </p>
+    <a class="btn" href="/plans/{{ pending.id }}">Review the diff</a>
+  </div>
+{% elif latest_plan %}
+  <div class="card">
+    <p class="small muted">
+      No pending changes. Last plan
+      <a href="/plans/{{ latest_plan.id }}">#{{ latest_plan.id }}</a>
+      was <span class="badge {{ latest_plan.status }}">{{ latest_plan.status }}</span>.
+    </p>
+  </div>
+{% endif %}
+
+<h2>Hosts</h2>
+<div class="card scroll-x">
+  <table>
+    <thead>
+      <tr><th>host</th><th>kind</th><th>address</th><th>status</th><th>last applied</th></tr>
+    </thead>
+    <tbody>
+      {% for host in hosts %}
+      <tr>
+        <td><a href="/hosts#{{ host.id }}">{{ host.id }}</a></td>
+        <td class="muted">{{ host.kind }}</td>
+        <td class="mono small">{{ host.address }}</td>
+        <td>
+          {% set st = states.get(host.id) %}
+          {% if st is none %}<span class="badge nochange">unknown</span>
+          {% elif st.reachable %}<span class="badge ok">reachable</span>
+          {% else %}<span class="badge down" title="{{ st.error }}">unreachable</span>{% endif %}
+        </td>
+        <td class="muted small">
+          {% set st = states.get(host.id) %}
+          {{ st.last_applied_at.strftime('%Y-%m-%d %H:%M') if st and st.last_applied_at else '—' }}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5" class="muted">No hosts. Check the repo's <code>inventory/hosts.yaml</code>.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

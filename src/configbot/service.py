@@ -41,6 +41,14 @@ from configbot.repo.schema import HostSpec, Inventory
 
 log = logging.getLogger(__name__)
 
+LogObserver = Callable[[int, LogLevel, str | None, str], None]
+"""Synchronous side-channel for live log lines: (run_id, level, host, message).
+
+Used by the web layer to fan lines out to browsers. Deliberately sync and
+non-failing — the database write is the authoritative record, and a slow or
+broken observer must not be able to stall an apply.
+"""
+
 
 class ServiceError(Exception):
     """Something the user needs to fix — reported, not raised as a traceback."""
@@ -242,17 +250,14 @@ class ConfigbotService:
 
     # --- applying -----------------------------------------------------------
 
-    async def apply_plan(
-        self,
-        plan_id: int,
-        *,
-        triggered_by: str = "cli",
-        root: Path | None = None,
-    ) -> tuple[int, ApplyOutcome]:
-        """Re-render, verify against the approved plan, then apply.
+    async def prepare_apply(
+        self, plan_id: int, *, triggered_by: str = "cli"
+    ) -> tuple[int, dict[str, str]]:
+        """Validate the plan, mark it applying, and open a run.
 
-        The stored plan is never applied directly. It supplies only the expected
-        hashes; the content that reaches a host is rendered fresh here.
+        Split from :meth:`execute_apply` so the web layer can return a run id to
+        the browser immediately and let the apply itself continue in the
+        background, rather than holding a request open for minutes.
         """
         async with self.db.session() as session:
             # selectinload, not session.get: walking plan.items lazily would emit
@@ -263,33 +268,49 @@ class ConfigbotService:
             if plan is None:
                 raise ServiceError(f"plan {plan_id} does not exist")
             if plan.status not in (PlanStatus.PENDING, PlanStatus.FAILED):
-                raise ServiceError(f"plan {plan_id} is {plan.status.value}, not applicable")
+                raise ServiceError(f"plan {plan_id} is {plan.status}, not applicable")
 
             expected = {
                 f"{i.host_id}\x1f{i.bundle}\x1f{i.dest}": i.content_sha256 for i in plan.items
             }
             plan.status = PlanStatus.APPLYING
 
-        fresh = await self.compute_plan(root)
-
-        async with self.db.session() as session:
             run = Run(plan_id=plan_id, triggered_by=triggered_by)
             session.add(run)
             await session.flush()
             run_id = run.id
 
+        return run_id, expected
+
+    async def execute_apply(
+        self,
+        plan_id: int,
+        run_id: int,
+        expected: dict[str, str],
+        *,
+        root: Path | None = None,
+        on_log: LogObserver | None = None,
+    ) -> ApplyOutcome:
+        """Re-render, verify against the approved plan, then apply.
+
+        The stored plan is never applied directly. It supplies only the expected
+        hashes; the content that reaches a host is rendered fresh here.
+        """
+
         async def log_sink(level: LogLevel, host_id: str | None, message: str) -> None:
             async with self.db.session() as session:
                 session.add(RunLog(run_id=run_id, level=level, host_id=host_id, message=message))
-
-        applier = Applier(
-            self._connector_by_id(fresh, self.load(root)),
-            backup_retain=self.settings.backup_retain,
-            log_sink=log_sink,
-            managed_sink=self._record_managed,
-        )
+            if on_log is not None:
+                on_log(run_id, level, host_id, message)
 
         try:
+            fresh = await self.compute_plan(root)
+            applier = Applier(
+                self._connector_by_id(fresh, self.load(root)),
+                backup_retain=self.settings.backup_retain,
+                log_sink=log_sink,
+                managed_sink=self._record_managed,
+            )
             outcome = await applier.apply(fresh, expected=expected)
         except Exception as exc:
             await self._finish_run(run_id, plan_id, None, str(exc))
@@ -300,6 +321,19 @@ class ConfigbotService:
                 await self._forget_managed(orphan.host_id, orphan.bundle, orphan.dest)
 
         await self._finish_run(run_id, plan_id, outcome, None)
+        return outcome
+
+    async def apply_plan(
+        self,
+        plan_id: int,
+        *,
+        triggered_by: str = "cli",
+        root: Path | None = None,
+        on_log: LogObserver | None = None,
+    ) -> tuple[int, ApplyOutcome]:
+        """prepare + execute, for callers that can wait (the CLI)."""
+        run_id, expected = await self.prepare_apply(plan_id, triggered_by=triggered_by)
+        outcome = await self.execute_apply(plan_id, run_id, expected, root=root, on_log=on_log)
         return run_id, outcome
 
     def _connector_by_id(

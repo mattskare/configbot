@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}Plan #{{ plan.id }} — configbot{% endblock %}
+
+{% block content %}
+<h1>Plan #{{ plan.id }} <span class="badge {{ plan.status }}">{{ plan.status }}</span></h1>
+
+<div class="card">
+  <p class="small">
+    <code>{{ plan.commit_sha[:8] }}</code> {{ plan.commit_subject }}<br>
+    <span class="muted">created {{ plan.created_at.strftime('%Y-%m-%d %H:%M UTC') }}</span>
+  </p>
+  <p class="small">
+    <span class="badge create">{{ plan.creates }} create</span>
+    <span class="badge update">{{ plan.updates }} update</span>
+    <span class="badge nochange">{{ plan.unchanged }} unchanged</span>
+    {% if plan.orphans %}<span class="badge orphan">{{ plan.orphans }} orphan</span>{% endif %}
+  </p>
+
+  {% if plan.error %}
+    <div class="flash error">{{ plan.error }}</div>
+  {% endif %}
+
+  {% if applicable %}
+    <form method="post" action="/plans/{{ plan.id }}/apply"
+          onsubmit="return confirm('Apply this plan to live hosts?')">
+      <button type="submit" class="primary">Apply to {{ host_count }} host(s)</button>
+      <span class="muted small">
+        Re-rendered and re-verified first; refused if anything changed since this plan.
+      </span>
+    </form>
+  {% elif plan.status == 'pending' %}
+    <p class="muted small">Nothing to apply — every managed file already matches.</p>
+  {% endif %}
+</div>
+
+{% for host_id, items in grouped.items() %}
+  <h2>{{ host_id }}</h2>
+  <div class="card scroll-x">
+    <table>
+      <thead><tr><th>change</th><th>bundle</th><th>path</th><th>mode</th><th>notes</th></tr></thead>
+      <tbody>
+        {% for item in items %}
+        <tr>
+          <td><span class="badge {{ item.change }}">{{ item.change }}</span></td>
+          <td class="muted">{{ item.bundle }}</td>
+          <td class="mono small">{{ item.dest }}</td>
+          <td class="mono small muted">{{ item.mode }}</td>
+          <td class="small muted">
+            {% if item.contains_secrets %}<span class="badge warn">secrets</span>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% for item in items %}
+    {% if item.redacted_diff %}
+      <details {% if item.change != 'nochange' %}open{% endif %}>
+        <summary class="mono small">{{ item.dest }}</summary>
+        <pre class="diff">{{ item.redacted_diff | diff_html }}</pre>
+      </details>
+    {% endif %}
+  {% endfor %}
+
+  {% set host_actions = actions.get(host_id, []) %}
+  {% if host_actions %}
+    <div class="card">
+      <strong class="small">Actions</strong>
+      <ul class="small">
+        {% for action in host_actions %}
+          <li>
+            <code>{{ action.command }}</code>
+            {% if action.will_run %}
+              <span class="badge create">will run</span>
+            {% else %}
+              <span class="badge nochange">skipped — nothing it watches changed</span>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+{% endfor %}
+
+{% if runs %}
+  <h2>Runs</h2>
+  <div class="card scroll-x">
+    <table>
+      <thead><tr><th>run</th><th>started</th><th>status</th><th>files</th><th>actions</th></tr></thead>
+      <tbody>
+        {% for run in runs %}
+        <tr>
+          <td><a href="/runs/{{ run.id }}">#{{ run.id }}</a></td>
+          <td class="small muted">{{ run.started_at.strftime('%Y-%m-%d %H:%M') }}</td>
+          <td><span class="badge {{ run.status }}">{{ run.status }}</span></td>
+          <td>{{ run.files_written }}</td>
+          <td>{{ run.actions_run }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}configbot{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='/style.css') }}">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='13' font-size='14'>&#x1F5C2;</text></svg>">
+</head>
+<body>
+{% if principal %}
+<header class="top">
+  <span class="brand">configbot</span>
+  <nav>
+    <a href="/" class="{{ 'active' if active == 'dashboard' }}">Dashboard</a>
+    <a href="/hosts" class="{{ 'active' if active == 'hosts' }}">Hosts</a>
+    <a href="/bundles" class="{{ 'active' if active == 'bundles' }}">Bundles</a>
+    <a href="/plans" class="{{ 'active' if active == 'plans' }}">Plans</a>
+    <a href="/runs" class="{{ 'active' if active == 'runs' }}">Runs</a>
+    <a href="/settings" class="{{ 'active' if active == 'settings' }}">Settings</a>
+  </nav>
+  <span class="spacer"></span>
+  <form method="post" action="/logout" class="inline">
+    <button type="submit" class="small">Sign out {{ principal.name }}</button>
+  </form>
+</header>
+{% endif %}
+
+<main>
+  {% for category, message in messages %}
+    <div class="flash {{ category }}">{{ message }}</div>
+  {% endfor %}
+  {% block content %}{% endblock %}
+</main>
+{% block scripts %}{% endblock %}
+</body>
+</html>

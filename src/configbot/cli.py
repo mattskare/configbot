@@ -31,6 +31,8 @@ db_app = typer.Typer(name="db", help="Database maintenance.", no_args_is_help=Tr
 app.add_typer(db_app)
 repo_app = typer.Typer(name="repo", help="Config repo operations.", no_args_is_help=True)
 app.add_typer(repo_app)
+user_app = typer.Typer(name="user", help="Web UI accounts.", no_args_is_help=True)
+app.add_typer(user_app)
 
 console = Console()
 err_console = Console(stderr=True)
@@ -370,6 +372,85 @@ def apply(
     except ServiceError as exc:
         err_console.print(f"[red]{exc}[/red]")
         raise typer.Exit(1) from None
+
+
+@app.command()
+def serve(
+    host: str = typer.Option(None, "--host", help="Bind address."),
+    port: int = typer.Option(None, "--port", help="Bind port."),
+    reload: bool = typer.Option(False, "--reload", help="Auto-reload on code changes."),
+) -> None:
+    """Run the web UI and API."""
+    import uvicorn
+
+    settings = get_settings()
+    settings.ensure_dirs()
+
+    bind_host = host or settings.bind_host
+    bind_port = port or settings.bind_port
+
+    console.print(f"configbot listening on [cyan]http://{bind_host}:{bind_port}[/cyan]")
+    if bind_host not in ("127.0.0.1", "localhost") and not settings.cookie_secure:
+        err_console.print(
+            "[yellow]warning:[/yellow] bound beyond localhost with cookie_secure=false. "
+            "Put it behind HTTPS and set cookie_secure=true."
+        )
+
+    uvicorn.run(
+        "configbot.web.app:create_app",
+        factory=True,
+        host=bind_host,
+        port=bind_port,
+        reload=reload,
+        log_level=settings.log_level.lower(),
+    )
+
+
+@user_app.command("set-password")
+def user_set_password(
+    username: str = typer.Option("admin", "--username", "-u"),
+) -> None:
+    """Create the web account, or change its password.
+
+    Until this is run there is no account, and the UI cannot be signed into —
+    configbot never ships a default credential.
+    """
+    from configbot.db.session import get_database
+    from configbot.web.auth import AuthService
+
+    password = typer.prompt("New password", hide_input=True, confirmation_prompt=True)
+    if len(password) < 12:
+        err_console.print("[red]password must be at least 12 characters[/red]")
+        raise typer.Exit(1)
+
+    async def _run() -> None:
+        settings = get_settings()
+        db = get_database(settings)
+        await db.create_all()
+        await AuthService(db, settings).set_password(username, password)
+        await db.dispose()
+
+    asyncio.run(_run())
+    console.print(f"[green]OK[/green] — password set for [cyan]{username}[/cyan]")
+
+
+@user_app.command("token")
+def user_token(name: str = typer.Argument(..., help="A label for the token.")) -> None:
+    """Mint an API token. Printed once and stored only as a hash."""
+    from configbot.db.session import get_database
+    from configbot.web.auth import AuthService
+
+    async def _run() -> str:
+        settings = get_settings()
+        db = get_database(settings)
+        await db.create_all()
+        token = await AuthService(db, settings).create_api_token(name)
+        await db.dispose()
+        return token
+
+    token = asyncio.run(_run())
+    console.print(f"[green]{token}[/green]")
+    console.print("[dim]Copy it now — it cannot be shown again.[/dim]")
 
 
 @db_app.command("init")

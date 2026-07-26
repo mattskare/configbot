@@ -101,6 +101,18 @@ class PlanResult:
         return sum(1 for f in self.files if f.change == kind)
 
     @property
+    def count_creates(self) -> int:
+        return self.count(ChangeKind.CREATE)
+
+    @property
+    def count_updates(self) -> int:
+        return self.count(ChangeKind.UPDATE)
+
+    @property
+    def count_unchanged(self) -> int:
+        return self.count(ChangeKind.NOCHANGE)
+
+    @property
     def has_changes(self) -> bool:
         return any(f.changed for f in self.files) or any(o.will_delete for o in self.orphans)
 

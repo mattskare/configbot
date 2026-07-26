@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Hosts — configbot{% endblock %}
+
+{% block content %}
+<h1>Hosts</h1>
+
+{% if error %}<div class="flash error">{{ error }}</div>{% endif %}
+
+{% for host in hosts %}
+  <div class="card" id="{{ host.id }}">
+    <h2 style="margin-top:0">
+      {{ host.id }}
+      <span class="badge nochange">{{ host.kind }}</span>
+      {% set st = states.get(host.id) %}
+      {% if st and st.reachable %}<span class="badge ok">reachable</span>
+      {% elif st %}<span class="badge down">unreachable</span>{% endif %}
+      {% if not host.enabled %}<span class="badge nochange">disabled</span>{% endif %}
+    </h2>
+
+    <table>
+      <tr><th>address</th><td class="mono small">{{ host.user }}@{{ host.address }}:{{ host.port }}</td></tr>
+      <tr><th>tags</th><td class="small">{{ host.tags | join(', ') or '—' }}</td></tr>
+      <tr>
+        <th>writable paths</th>
+        <td class="mono small">
+          {% for path in host.allowed_paths %}<div>{{ path }}</div>{% endfor %}
+        </td>
+      </tr>
+      <tr>
+        <th>bundles</th>
+        <td class="small">{{ bundles_by_host.get(host.id, []) | join(', ') or '—' }}</td>
+      </tr>
+      {% if st and st.error %}
+        <tr><th>last error</th><td class="small" style="color:var(--danger)">{{ st.error }}</td></tr>
+      {% endif %}
+    </table>
+  </div>
+{% else %}
+  <div class="card muted">No hosts defined.</div>
+{% endfor %}
+{% endblock %}

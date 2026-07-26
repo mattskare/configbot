@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Run #{{ run.id }} — configbot{% endblock %}
+
+{% block content %}
+<h1>
+  Run #{{ run.id }}
+  <span class="badge {{ run.status }}" id="status">{{ run.status }}</span>
+</h1>
+
+<div class="card">
+  <p class="small">
+    plan <a href="/plans/{{ run.plan_id }}">#{{ run.plan_id }}</a> ·
+    triggered by {{ run.triggered_by }} ·
+    started {{ run.started_at.strftime('%Y-%m-%d %H:%M:%S UTC') }}
+    {% if run.finished_at %} · finished {{ run.finished_at.strftime('%H:%M:%S') }}{% endif %}
+  </p>
+  <p class="small">
+    <strong>{{ run.files_written }}</strong> file(s) written ·
+    <strong>{{ run.actions_run }}</strong> action(s) run
+  </p>
+</div>
+
+<h2>Log</h2>
+<div id="log">{% for line in logs %}<div class="{{ line.level }}">{{ line.ts.strftime('%H:%M:%S') }} {% if line.host_id %}[{{ line.host_id }}] {% endif %}{{ line.message }}</div>{% endfor %}</div>
+{% endblock %}
+
+{% block scripts %}
+{% if live %}
+<script>
+// Native EventSource — no third-party JS is vendored into this app.
+(function () {
+  const log = document.getElementById("log");
+  const status = document.getElementById("status");
+  const source = new EventSource("/runs/{{ run.id }}/stream");
+
+  source.addEventListener("line", function (event) {
+    const data = JSON.parse(event.data);
+    const row = document.createElement("div");
+    row.className = data.level;
+    row.textContent =
+      data.ts + " " + (data.host ? "[" + data.host + "] " : "") + data.message;
+    log.appendChild(row);
+    log.scrollTop = log.scrollHeight;
+  });
+
+  source.addEventListener("done", function (event) {
+    const data = JSON.parse(event.data);
+    status.textContent = data.status;
+    status.className = "badge " + data.status;
+    source.close();
+    // Reload once so the summary counters reflect the finished run.
+    setTimeout(function () { window.location.reload(); }, 600);
+  });
+
+  source.onerror = function () { source.close(); };
+})();
+</script>
+{% endif %}
+{% endblock %}

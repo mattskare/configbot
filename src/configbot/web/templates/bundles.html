@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Bundles — configbot{% endblock %}
+
+{% block content %}
+<h1>Bundles</h1>
+
+{% if error %}<div class="flash error">{{ error }}</div>{% endif %}
+
+{% for bundle in bundles %}
+  <div class="card">
+    <h2 style="margin-top:0">
+      {{ bundle.name }}
+      {% if not bundle.enabled %}<span class="badge nochange">disabled</span>{% endif %}
+      {% if bundle.prune %}<span class="badge orphan">prune</span>{% endif %}
+    </h2>
+    <p class="small muted">
+      targets:
+      {%- if bundle.hosts %} {{ bundle.hosts | join(', ') }}{% endif %}
+      {%- if bundle.tags %} tag:{{ bundle.tags | join(', tag:') }}{% endif %}
+      → {{ resolved.get(bundle.name, []) | join(', ') or 'nothing' }}
+    </p>
+
+    <div class="scroll-x">
+      <table>
+        <thead><tr><th>source</th><th>destination</th><th>mode</th><th></th></tr></thead>
+        <tbody>
+          {% for file in bundle.files %}
+          <tr>
+            <td class="mono small">{{ file.src or '(inline)' }}</td>
+            <td class="mono small">{{ file.dest }}</td>
+            <td class="mono small muted">{{ file.mode }}</td>
+            <td>
+              {% if file.contains_secrets %}<span class="badge warn">secrets</span>{% endif %}
+              {% if not file.template %}<span class="badge nochange">verbatim</span>{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if bundle.actions %}
+      <p class="small" style="margin-bottom:0"><strong>Actions</strong></p>
+      <ul class="small">
+        {% for action in bundle.actions %}
+          <li>{{ action.name }}: <code>{{ action.run }}</code>
+            <span class="muted">watches {{ action.when_changed | join(', ') }}</span>
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  </div>
+{% else %}
+  <div class="card muted">No bundles defined.</div>
+{% endfor %}
+{% endblock %}

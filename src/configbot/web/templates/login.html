@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Sign in — configbot{% endblock %}
+
+{% block content %}
+<div class="login">
+  <h1>configbot</h1>
+
+  {% if not has_user %}
+    <div class="flash warn">
+      No account exists yet. Create one on the configbot host with:
+      <code>configbot user set-password</code>
+    </div>
+  {% else %}
+    <form method="post" action="/login" class="card">
+      <input type="hidden" name="next" value="{{ next_url }}">
+      <div class="field">
+        <label for="username">Username</label>
+        <input type="text" id="username" name="username" autocomplete="username" autofocus required>
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input type="password" id="password" name="password" autocomplete="current-password" required>
+      </div>
+      <button type="submit" class="primary">Sign in</button>
+    </form>
+  {% endif %}
+</div>
+{% endblock %}
