@@ -1,0 +1,54 @@
+[Unit]
+Description=configbot — GitOps control plane for self-hosted config
+Documentation=https://github.com/mattskare/configbot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=configbot
+Group=configbot
+WorkingDirectory=/opt/configbot
+ExecStart=/opt/configbot/.venv/bin/configbot serve
+Restart=on-failure
+RestartSec=5s
+
+Environment=CONFIGBOT_CONFIG_FILE=/etc/configbot/config.toml
+# Secrets live here rather than in the unit file, so they stay out of
+# `systemctl show` and out of the journal.
+EnvironmentFile=-/etc/configbot/env
+
+# --- hardening -------------------------------------------------------------
+# This process holds a Bitwarden access token, a git deploy key, and SSH access
+# to every managed host. Confine it accordingly.
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+MemoryDenyWriteExecute=no
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @obsolete
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+
+# ProtectSystem=strict makes everything read-only; these are the exceptions.
+ReadWritePaths=/var/lib/configbot
+ReadOnlyPaths=/etc/configbot
+
+[Install]
+WantedBy=multi-user.target

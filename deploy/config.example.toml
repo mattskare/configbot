@@ -1,0 +1,57 @@
+# configbot configuration — /etc/configbot/config.toml
+#
+# Every value here can also be set as an environment variable with a CONFIGBOT_
+# prefix (CONFIGBOT_POLL_INTERVAL=30). Environment wins over this file.
+#
+# Put credentials in /etc/configbot/env instead, not here — see the bottom.
+
+# Working state: SQLite database, the git checkout, known_hosts, session key.
+data_dir = "/var/lib/configbot"
+
+# --- the config repo -------------------------------------------------------
+repo_url = "git@github.com:you/homelab-config.git"
+repo_branch = "main"
+repo_ssh_key = "/etc/configbot/deploy_key"
+
+# How often to check the remote for new commits. A webhook makes this a
+# backstop rather than the primary trigger.
+poll_interval = 60
+
+# --- secrets ---------------------------------------------------------------
+# "bitwarden" or "env". The access token goes in /etc/configbot/env.
+secret_backend = "bitwarden"
+bws_organization_id = "00000000-0000-0000-0000-000000000000"
+bws_state_file = "/var/lib/configbot/bws-state"
+secret_cache_ttl = 300
+
+# --- web -------------------------------------------------------------------
+bind_host = "0.0.0.0"
+bind_port = 8080
+
+# Set true once you serve over HTTPS (reverse proxy or otherwise). Leaving it
+# false over plain HTTP is the working default; leaving it false *behind* HTTPS
+# means the session cookie can be sent in the clear.
+cookie_secure = false
+session_max_age = 43200
+
+# --- applying --------------------------------------------------------------
+# Copies of replaced files kept on each host as <path>.configbot-bak-<ts>.
+backup_retain = 5
+connect_timeout = 20
+action_timeout = 300
+
+# Unknown SSH host keys are pinned on first use and recorded in
+# <data_dir>/known_hosts. Flip this to true once every host is enrolled, and an
+# unknown key becomes a hard failure instead.
+strict_host_keys = false
+
+log_level = "INFO"
+
+# ---------------------------------------------------------------------------
+# Credentials belong in /etc/configbot/env (root-owned, chmod 600):
+#
+#   CONFIGBOT_BWS_ACCESS_TOKEN=0.xxxxxxxx....
+#   CONFIGBOT_WEBHOOK_SECRET=some-long-random-string
+#
+# systemd reads that file via EnvironmentFile, so the values never appear in
+# `systemctl show` or the journal.
