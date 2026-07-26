@@ -1,0 +1,88 @@
+[project]
+name = "configbot"
+version = "0.1.0"
+description = "GitOps control plane for self-hosted configuration files"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+
+dependencies = [
+    "typer>=0.15",
+    "rich>=13.9",
+    "pydantic>=2.10",
+    "pydantic-settings>=2.7",
+    "pyyaml>=6.0",
+    "jinja2>=3.1",
+    "sqlalchemy>=2.0.36",
+    "aiosqlite>=0.20",
+    "alembic>=1.14",
+    "asyncssh>=2.19",
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.34",
+    "argon2-cffi>=23.1",
+    "itsdangerous>=2.2",
+    "python-multipart>=0.0.20",
+    "httpx>=0.28",
+    "proxmoxer>=2.2",
+    "requests>=2.32",
+]
+
+[project.optional-dependencies]
+# Rust-backed wheel; kept optional so the core installs cleanly everywhere.
+# render.secrets imports it lazily.
+bitwarden = ["bitwarden-sdk>=1.0"]
+
+[project.scripts]
+configbot = "configbot.cli:app"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.25",
+    "ruff>=0.9",
+    "mypy>=1.14",
+    "types-pyyaml>=6.0",
+    "types-requests>=2.32",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/configbot"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF", "ASYNC", "S"]
+ignore = [
+    "S101",   # assert is fine in tests
+    "S603",   # subprocess calls are audited by hand in repo/git.py
+    "E501",   # line length is ruff-format's job
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S105", "S106", "S108"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unreachable = true
+mypy_path = "src"
+packages = ["configbot"]
+
+[[tool.mypy.overrides]]
+module = ["proxmoxer.*", "bitwarden_sdk.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "integration: requires the sshd test containers (docker compose -f tests/fixtures/docker-compose.yml up -d)",
+]
